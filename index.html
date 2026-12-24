@@ -347,10 +347,10 @@
         <h3 class="text-lg font-extrabold text-navy">🔒 Admin Login</h3>
         <button type="button" id="closePinModal" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold">✕</button>
       </div>
-      <p class="text-xs text-slate-600 mb-4">Plots, Video URL & Offer Poster <strong>எல்லா customers phone-லயும் live</strong> ஆக, உங்க Cloudflare <strong>ADMIN_KEY</strong> போடுங்க (default: <strong class="text-maroon">fixr2026</strong>).</p>
+      <p class="text-xs text-slate-600 mb-4">உங்கள் பாதுகாப்பான <strong>Admin Key</strong> உள்ளிட்டு Login செய்யவும்.</p>
       <form id="pinForm" class="space-y-3">
         <input id="pinInput" type="password" placeholder="Cloudflare ADMIN_KEY" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-center text-base font-bold focus:outline-none focus:ring-2 focus:ring-navy">
-        <div id="pinError" class="text-xs text-red-600 font-semibold hidden text-center">தவறான PIN! மீண்டும் முயற்சிக்கவும்.</div>
+        <div id="pinError" class="text-xs text-red-600 font-semibold hidden text-center">தவறான Admin Key! மீண்டும் முயற்சிக்கவும்.</div>
         <button type="submit" class="w-full py-2.5 rounded-xl bg-navy text-white font-bold text-sm hover:opacity-95 transition">Login to Admin Panel</button>
       </form>
     </div>
@@ -446,8 +446,8 @@
 
             <!-- Video URL -->
             <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">🎬 Video URL (YouTube / Shorts / Direct MP4)</label>
-              <input id="plotVideoUrl" type="url" placeholder="https://youtube.com/shorts/... அல்லது https://www.youtube.com/watch?v=..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+              <label class="block text-xs font-bold text-slate-700 mb-1">🎬 Video URL (YouTube / Shorts / Instagram Reel)</label>
+              <input id="plotVideoUrl" type="url" placeholder="YouTube, Shorts அல்லது Instagram Reel link paste பண்ணுங்க..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
             </div>
 
             <div id="plotPhotoPreviewWrap" class="hidden items-center gap-3">
@@ -535,8 +535,8 @@
                 <input id="setPhone" type="tel" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
               </div>
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">New Admin PIN</label>
-                <input id="setPin" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                <label class="block text-xs font-bold text-slate-700 mb-1">Admin Security</label>
+                <div class="w-full rounded-xl border border-emerald-200 px-3 py-2 text-xs font-semibold bg-emerald-50 text-emerald-800">🔒 Cloudflare Secret Protected</div>
               </div>
             </div>
             <div>
@@ -600,8 +600,7 @@
       bizNameEn: 'Om Murugan Nagar Real Estate',
       owner: 'G.M.கண்ணன்',
       phone: '9790109310',
-      address: '283, முதல் தளம், கரட்டாங்காடு பஸ்ஸ்டாப், தாராபுரம் ரோடு, திருப்பூர் - 641604',
-      pin: '9310'
+      address: '283, முதல் தளம், கரட்டாங்காடு பஸ்ஸ்டாப், தாராபுரம் ரோடு, திருப்பூர் - 641604'
     },
     plots: [
       {
@@ -824,22 +823,33 @@
     return '₹' + n.toLocaleString('en-IN');
   }
 
-  function parseYouTubeEmbed(url) {
+  function parseVideoEmbed(url, autoplay) {
     if (!url) return null;
+    const ap = autoplay ? '?autoplay=1' : '';
     try {
       const u = new URL(url.trim());
       if (u.hostname.includes('youtu.be')) {
-        const id = u.pathname.replace('/', '');
-        return id ? `https://www.youtube.com/embed/${id}?autoplay=1` : null;
+        const id = u.pathname.replace(/^\//, '').split('/')[0];
+        return id ? { type: 'youtube', src: `https://www.youtube.com/embed/${id}${ap}` } : null;
       }
       if (u.hostname.includes('youtube.com')) {
         if (u.pathname.startsWith('/shorts/')) {
           const id = u.pathname.split('/shorts/')[1].split('/')[0];
-          return id ? `https://www.youtube.com/embed/${id}?autoplay=1` : null;
+          return id ? { type: 'youtube', src: `https://www.youtube.com/embed/${id}${ap}` } : null;
         }
         const v = u.searchParams.get('v');
-        if (v) return `https://www.youtube.com/embed/${v}?autoplay=1`;
-        if (u.pathname.startsWith('/embed/')) return url.trim();
+        if (v) return { type: 'youtube', src: `https://www.youtube.com/embed/${v}${ap}` };
+        if (u.pathname.startsWith('/embed/')) return { type: 'youtube', src: url.trim() };
+      }
+      if (u.hostname.includes('instagram.com')) {
+        const m = u.pathname.match(/\/(reel|reels|p|tv)\/([A-Za-z0-9_-]+)/);
+        if (m) {
+          const kind = m[1] === 'reels' ? 'reel' : m[1];
+          return { type: 'instagram', src: `https://www.instagram.com/${kind}/${m[2]}/embed/` };
+        }
+      }
+      if (/\.mp4($|\?)/i.test(u.pathname)) {
+        return { type: 'mp4', src: url.trim() };
       }
     } catch (e) {}
     return null;
@@ -974,7 +984,7 @@
             ${p.badge ? `<span class="absolute top-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-bold bg-navy/90 text-amber-300 shadow">${escapeHtml(p.badge)}</span>` : ''}
             ${hasVideo ? `
               <button type="button" data-video-url="${escapeHtml(p.videoUrl)}" data-video-title="${escapeHtml(p.title)}" class="play-video-btn absolute bottom-3 right-3 px-3 py-1.5 rounded-full bg-red-600 text-white text-xs font-bold shadow-lg flex items-center gap-1 hover:bg-red-500 transition">
-                ▶ Video
+                ▶ ${/instagram\.com/i.test(p.videoUrl) ? 'Insta Reel' : 'Video'}
               </button>` : ''}
           </div>
           <div class="p-4 flex-1 flex flex-col justify-between">
@@ -985,6 +995,21 @@
                 ${p.size ? `<span class="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200">📐 ${escapeHtml(p.size)}</span>` : ''}
                 ${p.facing ? `<span class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200">🧭 ${escapeHtml(p.facing)}</span>` : ''}
               </div>
+              ${(() => {
+                if (!hasVideo) return '';
+                const info = parseVideoEmbed(p.videoUrl, false);
+                if (!info) return '';
+                if (info.type === 'youtube') {
+                  return `<div class="mt-3 aspect-video-box"><iframe src="${escapeHtml(info.src)}" loading="lazy" allow="encrypted-media; picture-in-picture" allowfullscreen></iframe></div>`;
+                }
+                if (info.type === 'instagram') {
+                  return `<div class="mt-3 rounded-xl overflow-hidden border border-slate-200 bg-white"><iframe src="${escapeHtml(info.src)}" class="w-full h-[380px] border-0" loading="lazy" allowfullscreen></iframe><a href="${escapeHtml(p.videoUrl)}" target="_blank" rel="noopener noreferrer" class="block text-center py-1.5 text-[11px] font-bold text-maroon bg-amber-50 hover:bg-amber-100">↗ Open on Instagram</a></div>`;
+                }
+                if (info.type === 'mp4') {
+                  return `<div class="mt-3 aspect-video-box"><video src="${escapeHtml(info.src)}" controls playsinline preload="metadata"></video></div>`;
+                }
+                return '';
+              })()}
               ${p.desc ? `<p class="mt-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed">${escapeHtml(p.desc)}</p>` : ''}
             </div>
             <div class="mt-4 pt-3 border-t border-slate-100 flex gap-2">
@@ -1053,7 +1078,6 @@
     document.getElementById('setOwner').value = s.owner || '';
     document.getElementById('setPhone').value = s.phone || '';
     document.getElementById('setAddress').value = s.address || '';
-    document.getElementById('setPin').value = s.pin || '9310';
   }
 
   function updateCalculator() {
@@ -1084,11 +1108,11 @@
     const modal = document.getElementById('videoModal');
     const container = document.getElementById('videoModalContainer');
     document.getElementById('videoModalTitle').textContent = title || 'Property Video';
-    const embed = parseYouTubeEmbed(url);
-    if (embed) {
-      container.innerHTML = `<iframe src="${escapeHtml(embed)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
-    } else if (/\.mp4($|\?)/i.test(url)) {
-      container.innerHTML = `<video src="${escapeHtml(url)}" controls autoplay playsinline></video>`;
+    const info = parseVideoEmbed(url, true);
+    if (info && (info.type === 'youtube' || info.type === 'instagram')) {
+      container.innerHTML = `<iframe src="${escapeHtml(info.src)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+    } else if (info && info.type === 'mp4') {
+      container.innerHTML = `<video src="${escapeHtml(info.src)}" controls autoplay playsinline></video>`;
     } else {
       window.open(url, '_blank', 'noopener,noreferrer');
       return;
@@ -1220,13 +1244,33 @@
   document.getElementById('pinForm').addEventListener('submit', async e => {
     e.preventDefault();
     const entered = document.getElementById('pinInput').value.trim();
-    if (!entered) {
-      document.getElementById('pinError').classList.remove('hidden');
-      return;
-    }
     const errEl = document.getElementById('pinError');
     errEl.classList.add('hidden');
-    // Verify against Cloudflare KV by checking POST only when user saves, or match local fallback PIN
+    if (!entered) {
+      errEl.textContent = 'Admin Key உள்ளிடவும்.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    try {
+      const res = await fetch(CLOUD_API_URL + '&check=1', {
+        method: 'POST',
+        headers: { 'x-admin-key': entered }
+      });
+      if (res.status === 401) {
+        errEl.textContent = 'தவறான Admin Key! மீண்டும் முயற்சிக்கவும்.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (!res.ok) {
+        errEl.textContent = 'Server சரிபார்க்க முடியவில்லை — சற்று கழித்து முயற்சிக்கவும்.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+    } catch (ex) {
+      errEl.textContent = 'Internet connection சரிபார்க்கவும்.';
+      errEl.classList.remove('hidden');
+      return;
+    }
     adminKey = entered;
     try { localStorage.setItem(ADMIN_KEY_STORE, adminKey); } catch (ex) {}
     isAdminUnlocked = true;
@@ -1236,7 +1280,7 @@
     am.classList.remove('hidden');
     am.classList.add('flex');
     renderAdminLists();
-    setCloudBadge('☁️ Key Ready', true);
+    setCloudBadge('☁️ Verified & Live', true);
   });
 
   document.getElementById('closeAdminModal').addEventListener('click', () => {
@@ -1441,7 +1485,6 @@
     state.settings.owner = document.getElementById('setOwner').value.trim() || state.settings.owner;
     state.settings.phone = document.getElementById('setPhone').value.trim() || state.settings.phone;
     state.settings.address = document.getElementById('setAddress').value.trim() || state.settings.address;
-    state.settings.pin = document.getElementById('setPin').value.trim() || '9310';
     saveState();
     renderAll();
     showToast('Settings saved!');
